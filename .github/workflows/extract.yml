@@ -1,0 +1,49 @@
+name: Extract site zip
+on:
+  push:
+    paths: ['.github/workflows/extract.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract dategap.zip to repository root
+        run: |
+          set -e
+          mkdir -p /tmp/site
+          unzip -o dategap.zip -d /tmp/site
+          # If zip contains a single top folder with index.html, flatten it
+          entries=$(find /tmp/site -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$entries" = "1" ] && [ -d "$(find /tmp/site -mindepth 1 -maxdepth 1)" ] && [ -f "$(find /tmp/site -mindepth 1 -maxdepth 1)/index.html" ]; then
+            src=$(find /tmp/site -mindepth 1 -maxdepth 1)
+          else
+            src=/tmp/site
+          fi
+          cp -a "$src"/. .
+          rm -f dategap.zip
+          rm -f .github/workflows/extract.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          LIVE="https://huain12.github.io/dategap/"
+          if [ -f README.md ]; then
+            grep -q "$LIVE" README.md || printf '\n\n## Live Site\n\n[%s](%s)\n' "$LIVE" "$LIVE" >> README.md
+          else
+            printf '# Date Gap Calculator\n\nCalculate the exact gap between two dates online for free.\n\n## Live Site\n\n[%s](%s)\n' "$LIVE" "$LIVE" > README.md
+          fi
+          if [ ! -f sitemap.xml ]; then
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>%s</loc></url>\n</urlset>\n' "$LIVE" > sitemap.xml
+          fi
+          if [ ! -f robots.txt ]; then
+            printf 'User-agent: *\nAllow: /\nSitemap: %ssitemap.xml\n' "$LIVE" > robots.txt
+          fi
+          ls -la
+      - name: Commit extracted site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Extract dategap site and add live link"
+          git push
